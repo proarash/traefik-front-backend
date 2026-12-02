@@ -5,7 +5,7 @@ services:
     command:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=app_private"
+      - "--providers.docker.network=traefik_public"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
@@ -20,83 +20,11 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - letsencrypt_data:/letsencrypt
     networks:
-      - app_private
-
-  frontend:
-    image: aone-webapp-webapp:latest
-    restart: unless-stopped
-    expose:
-      - "3000"
-    networks:
-      - app_private
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.frontend.rule=Host(`aoneteam.ir`) || Host(`www.aoneteam.ir`)"
-      - "traefik.http.routers.frontend.entrypoints=websecure"
-      - "traefik.http.routers.frontend.tls=true"
-      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
-      - "traefik.http.services.frontend.loadbalancer.server.port=3000"
-
-  postgres:
-    image: postgres:19.0-alpine3.23
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-aone}
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    networks:
-      - app_private
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-aone}"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  rustfs:
-    image: rustfs/rustfs:latest
-    restart: unless-stopped
-    environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
-      RUSTFS_CORS_ALLOWED_ORIGINS: https://aoneteam.ir
-    volumes:
-      - rustfs_data:/data
-    command: server /data --console-address ":9001"
-    networks:
-      - app_private
-
-  backend:
-    image: aone-backend-app:latest
-    restart: unless-stopped
-    env_file:
-      - ./backend.env
-    environment:
-      DB_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aone}
-      RUSTFS_ENDPOINT: http://rustfs:9000
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rustfs:
-        condition: service_started
-    expose:
-      - "4000"
-    networks:
-      - app_private
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.backend.rule=Host(`api.aoneteam.ir`)"
-      - "traefik.http.routers.backend.entrypoints=websecure"
-      - "traefik.http.routers.backend.tls=true"
-      - "traefik.http.routers.backend.tls.certresolver=letsencrypt"
-      - "traefik.http.services.backend.loadbalancer.server.port=4000"
+      - traefik_public
 
 networks:
-  app_private:
-    driver: bridge
+  traefik_public:
+    name: traefik_public
 
 volumes:
   letsencrypt_data:
-  postgres_data:
-  rustfs_data:
