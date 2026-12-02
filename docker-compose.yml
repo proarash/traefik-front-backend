@@ -22,6 +22,30 @@ services:
     networks:
       - traefik_public
 
+  api:
+    image: aone-backend-app:latest # ← change to your real image
+    restart: unless-stopped
+    networks:
+      - traefik_public
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api.rule=Host(`api.aoneteam.ir`)"
+      - "traefik.http.routers.api.entrypoints=websecure"
+      - "traefik.http.routers.api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.api.loadbalancer.server.port=YOUR_API_PORT" # ← internal port
+
+  frontend:
+    image: aone-webapp-webapp:latest # ← change to your real image
+    restart: unless-stopped
+    networks:
+      - traefik_public
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=Host(`aoneteam.ir`)"
+      - "traefik.http.routers.frontend.entrypoints=websecure"
+      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
+      - "traefik.http.services.frontend.loadbalancer.server.port=YOUR_FRONTEND_PORT" # ← internal port
+
 networks:
   traefik_public:
     name: traefik_public
