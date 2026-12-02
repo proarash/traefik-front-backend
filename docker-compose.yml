@@ -37,9 +37,49 @@ services:
       - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
       - "traefik.http.services.frontend.loadbalancer.server.port=3000"
 
+  postgres:
+    image: postgres:19.0-alpine3.23
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aone}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks:
+      - app_private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-aone}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      RUSTFS_CORS_ALLOWED_ORIGINS: https://aoneteam.ir
+    volumes:
+      - rustfs_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - app_private
+
   backend:
     image: aone-backend-app:latest
     restart: unless-stopped
+    env_file:
+      - ./backend.env
+    environment:
+      DB_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aone}
+      RUSTFS_ENDPOINT: http://rustfs:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
     expose:
       - "4000"
     networks:
@@ -53,11 +93,10 @@ services:
       - "traefik.http.services.backend.loadbalancer.server.port=4000"
 
 networks:
-  traefik_public:
-    driver: bridge
   app_private:
     driver: bridge
-    internal: true
 
 volumes:
   letsencrypt_data:
+  postgres_data:
+  rustfs_data:
