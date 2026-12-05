@@ -25,8 +25,10 @@ services:
   postgres:
     image: postgres:19.0-alpine3.23
     restart: unless-stopped
-    env_file:
-      - ./postgres.env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aone}
+      POSTGRES_DB: ${POSTGRES_DB:-aone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing in .env}
     volumes:
       - postgres_data:/var/lib/postgresql
     networks:
@@ -40,19 +42,50 @@ services:
   rustfs:
     image: rustfs/rustfs:latest
     restart: unless-stopped
-    env_file:
-      - ./rustfs.env
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-aone-rustfs}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is missing in .env}
     volumes:
       - rustfs_data:/data
     command: server /data --console-address ":9001"
     networks:
+      - traefik_public
       - app_private
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.media.rule=Host(`${MEDIA_HOST:-cdn.aoneteam.ir}`)"
+      - "traefik.http.routers.media.entrypoints=websecure"
+      - "traefik.http.routers.media.tls.certresolver=letsencrypt"
+      - "traefik.http.services.media.loadbalancer.server.port=9000"
 
   api:
     image: aone-backend-app:latest
     restart: unless-stopped
-    env_file:
-      - ./backend.env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      FRONTEND_URL: https://${FRONTEND_HOST:-aoneteam.ir}
+      APP_URL: https://${API_HOST:-api.aoneteam.ir}
+      DB_URL: postgres://${POSTGRES_USER:-aone}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aone}
+      DB_LOGGING: "false"
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_REGION: us-east-1
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-aone-rustfs}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RUSTFS_BUCKET: ${RUSTFS_BUCKET:-aone}
+      RUSTFS_PUBLIC_URL: https://${MEDIA_HOST:-cdn.aoneteam.ir}/${RUSTFS_BUCKET:-aone}
+      RUSTFS_PUBLIC_ENDPOINT: https://${MEDIA_HOST:-cdn.aoneteam.ir}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is missing in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is missing in .env}
+      JWT_ACCESS_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+      ADMIN_PHONE: ${ADMIN_PHONE:?ADMIN_PHONE is missing in .env}
+      ADMIN_PASS: ${ADMIN_PASS:?ADMIN_PASS is missing in .env}
+      ZIBAL_MERCHANT: ${ZIBAL_MERCHANT:-zibal}
+      PAYMENT_PENDING_TTL_MINUTES: 30
+      IPPANEL_API_KEY: ${IPPANEL_API_KEY:-}
+      IPPANEL_ORIGINATOR: ${IPPANEL_ORIGINATOR:-}
+      IPPANEL_OTP_PATTERN_CODE: ${IPPANEL_OTP_PATTERN_CODE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,7 +96,7 @@ services:
       - app_private
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.api.rule=Host(`api.aoneteam.ir`)"
+      - "traefik.http.routers.api.rule=Host(`${API_HOST:-api.aoneteam.ir}`)"
       - "traefik.http.routers.api.entrypoints=websecure"
       - "traefik.http.routers.api.tls.certresolver=letsencrypt"
       - "traefik.http.services.api.loadbalancer.server.port=4000"
@@ -71,13 +104,14 @@ services:
   frontend:
     image: aone-webapp-webapp:latest
     restart: unless-stopped
-    env_file:
-      - ./frontend.env
+    environment:
+      NEXT_PUBLIC_API_URL: https://${API_HOST:-api.aoneteam.ir}
+      NEXT_PUBLIC_MEDIA_URL: https://${MEDIA_HOST:-cdn.aoneteam.ir}/${RUSTFS_BUCKET:-aone}
     networks:
       - traefik_public
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.frontend.rule=Host(`aoneteam.ir`) || Host(`www.aoneteam.ir`)"
+      - "traefik.http.routers.frontend.rule=Host(`${FRONTEND_HOST:-aoneteam.ir}`) || Host(`www.${FRONTEND_HOST:-aoneteam.ir}`)"
       - "traefik.http.routers.frontend.entrypoints=websecure"
       - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
       - "traefik.http.services.frontend.loadbalancer.server.port=3000"
