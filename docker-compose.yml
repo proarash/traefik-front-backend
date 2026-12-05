@@ -60,6 +60,8 @@ services:
 
   api:
     image: aone-backend-app:latest
+    build:
+      context: ${BACKEND_DIR:-../Aone-BackEnd}
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -103,8 +105,13 @@ services:
 
   frontend:
     image: aone-webapp-webapp:latest
+    build:
+      context: ${FRONTEND_DIR:-../aone-webapp}
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_HOST:-api.aoneteam.ir}
     restart: unless-stopped
     environment:
+      API_URL: http://api:4000
       NEXT_PUBLIC_API_URL: https://${API_HOST:-api.aoneteam.ir}
       NEXT_PUBLIC_MEDIA_URL: https://${MEDIA_HOST:-cdn.aoneteam.ir}/${RUSTFS_BUCKET:-aone}
     networks:
